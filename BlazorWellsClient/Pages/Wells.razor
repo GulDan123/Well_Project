@@ -1,0 +1,126 @@
+﻿@page "/wells"
+@using BlazorWellsClient.Models
+@using BlazorWellsClient.Services
+@using System.Threading
+@inject WellsApiService Api
+@inject IJSRuntime JS
+
+<MudText Typo="Typo.h4" Class="mb-4">Общая аналитическая таблица скважин </MudText>
+
+
+<div class="mb-4" style="max-width: 400px;">
+    <MudSelect T="int?" Label="Фильтр по НГДУ" Value="@_selectedNgduId" ValueChanged="@OnNgduChanged" Variant="Variant.Outlined" Dense="true">
+        <MudSelectItem T="int?" Value="null">Все НГДУ</MudSelectItem>
+        <MudSelectItem T="int?" Value="1">НГДУ Юганскнефть</MudSelectItem>
+        <MudSelectItem T="int?" Value="2">НГДУ Майскнефть</MudSelectItem>
+        <MudSelectItem T="int?" Value="3">НГДУ Балыкнефть</MudSelectItem>
+        <MudSelectItem T="int?" Value="4">НГДУ Правдинскнефть</MudSelectItem>
+        <MudSelectItem T="int?" Value="5">НГДУ Приобьнефть</MudSelectItem>
+        <MudSelectItem T="int?" Value="6">НГДУ Мамонтовнефть</MudSelectItem>
+    </MudSelect>
+</div>
+
+<MudDataGrid T="Well"
+             ServerData="@LoadServerData"
+             @ref="_grid"
+             Filterable="false"
+             SortMode="SortMode.None"
+             ColumnResizeMode="ResizeMode.Container"
+             Hover="true"
+             Bordered="true"
+             Striped="true"
+             HorizontalScrollbar="true"
+             Style="min-width: 1400px;">
+
+    <ToolBarContent>
+        <MudText Typo="Typo.h6">Данные по скважинам (Всего: @_totalItems)</MudText>
+        <MudSpacer />
+        <MudTextField T="string" Value="@_searchString" ValueChanged="@OnSearch" Placeholder="Быстрый поиск..." Adornment="Adornment.Start" Immediate="false" DebounceInterval="600"
+                      AdornmentIcon="@Icons.Material.Filled.Search" Class="mt-0"></MudTextField>
+    </ToolBarContent>
+
+    <Columns>
+        <PropertyColumn Property="x => x.Id" Title="ID" Size="60" />
+
+        <PropertyColumn Property='x => x.WellPad != null && x.WellPad.Cdng != null && x.WellPad.Cdng.Ngdu != null && x.WellPad.Cdng.Ngdu.Subsidiary != null ? x.WellPad.Cdng.Ngdu.Subsidiary.Name : "-"' Title="Предприятие" />
+        <PropertyColumn Property='x => x.WellPad != null && x.WellPad.Cdng != null && x.WellPad.Cdng.Ngdu != null ? x.WellPad.Cdng.Ngdu.Name : "-"' Title="НГДУ" />
+        <PropertyColumn Property='x => x.WellPad != null && x.WellPad.Cdng != null ? x.WellPad.Cdng.Name : "-"' Title="ЦДНГ" />
+        <PropertyColumn Property='x => x.WellPad != null && x.WellPad.Field != null ? x.WellPad.Field.Name : "-"' Title="Месторождение" />
+        <PropertyColumn Property='x => x.WellPad != null ? x.WellPad.Name : "-"' Title="Куст" />
+
+        <PropertyColumn Property="x => x.Name" Title="Скважина" />
+        <PropertyColumn Property="x => x.FlowRate" Title="Дебит (т/сут)" />
+        <PropertyColumn Property="x => x.WellType" Title="Тип" />
+        <PropertyColumn Property="x => x.Status" Title="Состояние" />
+        <PropertyColumn Property="x => x.WaterCut" Title="Обводнённость (%)" />
+
+        <TemplateColumn Filterable="false" Sortable="false" Title="Действия" Size="150" Dragable="false">
+            <CellTemplate>
+                <div class="d-flex justify-center align-center" style="width: 100%;">
+                    <MudStack Row Spacing="1">
+                        <MudIconButton Size="@Size.Small" Icon="@Icons.Material.Filled.Edit" Color="Color.Warning" Link="@($"/editwell/{context.Item.Id}")" />
+                        <MudIconButton Size="@Size.Small" Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="() => DeleteWell(context.Item.Id)" />
+                    </MudStack>
+                </div>
+            </CellTemplate>
+        </TemplateColumn>
+    </Columns>
+
+    <PagerContent>
+        <MudDataGridPager T="Well" RowsPerPageString="Строк на странице:" InfoFormat="{first_item}-{last_item} из {all_items}" PageSizeOptions="new int[] { 50, 100, 200 }" />
+    </PagerContent>
+</MudDataGrid>
+
+@code {
+    private MudDataGrid<Well> _grid = null!;
+    private string _searchString = "";
+    private int _totalItems = 0;
+
+    
+    private int? _selectedNgduId = null;
+
+    private async Task<GridData<Well>> LoadServerData(GridState<Well> state, CancellationToken cancellationToken)
+    {
+        
+        var result = await Api.GetPagedWellsAsync(state.Page, state.PageSize, _searchString, _selectedNgduId);
+
+        if (result == null)
+        {
+            return new GridData<Well> { Items = new List<Well>(), TotalItems = 0 };
+        }
+
+        _totalItems = result.TotalCount;
+        StateHasChanged();
+
+        return new GridData<Well>
+        {
+            Items = result.Items,
+            TotalItems = result.TotalCount
+        };
+    }
+
+    
+    private async Task OnNgduChanged(int? newNgduId)
+    {
+        _selectedNgduId = newNgduId;
+        await _grid.ReloadServerData(); 
+    }
+
+    private async Task OnSearch(string text)
+    {
+        _searchString = text;
+        await _grid.ReloadServerData();
+    }
+
+    private async Task DeleteWell(int id)
+    {
+        var confirmed = await JS.InvokeAsync<bool>("confirm", $"Удалить скважину с ID {id}?");
+        if (!confirmed) return;
+
+        var success = await Api.DeleteWellAsync(id);
+        if (success)
+        {
+            await _grid.ReloadServerData();
+        }
+    }
+}
