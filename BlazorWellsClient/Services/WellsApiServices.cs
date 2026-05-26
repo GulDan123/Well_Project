@@ -2,11 +2,26 @@
 using System.Collections.Generic;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Threading.Tasks;
-using BlazorWellsClient.Models;
+using BlazorWellsClient.Models; 
 
 namespace BlazorWellsClient.Services
 {
+   
+    public class WellDto
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public double FlowRate { get; set; }
+        public string WellType { get; set; } = string.Empty;
+        public string Status { get; set; } = string.Empty;
+        public double? WaterCut { get; set; }
+        public string NgduName { get; set; } = "-";
+        public string CdngName { get; set; } = "-";
+        public string WellPadName { get; set; } = "-";
+    }
+
     public class PagedResult<T>
     {
         public List<T> Items { get; set; } = new();
@@ -22,43 +37,6 @@ namespace BlazorWellsClient.Services
             _http = http;
         }
 
-
-        public async Task<PagedResult<Well>> GetPagedWellsAsync(int page, int pageSize, string? search, int? ngduId = null)
-        {
-            try
-            {
-               
-                var url = $"api/well?page={page}&pageSize={pageSize}&search={Uri.EscapeDataString(search ?? "")}";
-
-                
-                if (ngduId.HasValue)
-                {
-                    url += $"&ngduId={ngduId.Value}";
-                }
-
-                var response = await _http.GetFromJsonAsync<PagedResult<Well>>(url);
-                return response ?? new PagedResult<Well>();
-            }
-            catch
-            {
-                
-                return new PagedResult<Well>();
-            }
-        }
-
-        public async Task<List<Well>> GetAllWellsAsync()
-        {
-            try
-            {
-                var result = await _http.GetFromJsonAsync<PagedResult<Well>>("api/well?page=0&pageSize=1000");
-                return result?.Items ?? new List<Well>();
-            }
-            catch
-            {
-                return new List<Well>();
-            }
-        }
-
         public async Task<Well?> GetWellByIdAsync(int id)
         {
             try
@@ -68,19 +46,6 @@ namespace BlazorWellsClient.Services
             catch
             {
                 return null;
-            }
-        }
-
-        public async Task<List<Well>> GetWellsByNameAsync(string name)
-        {
-            try
-            {
-                var response = await _http.GetFromJsonAsync<List<Well>>($"api/well/byname?name={Uri.EscapeDataString(name)}");
-                return response ?? new List<Well>();
-            }
-            catch
-            {
-                return new List<Well>();
             }
         }
 
@@ -100,6 +65,35 @@ namespace BlazorWellsClient.Services
                 return null;
             }
         }
+
+        public async Task<PagedResult<WellDto>> GetRadzenWellsAsync(
+    int skip, int top, string? sortBy, bool descending, int? ngduId,
+    string? wellSearch = null, string? ngduSearch = null,
+    string? cdngSearch = null, string? wellPadSearch = null,
+    string? typeSearch = null, string? statusSearch = null,
+    string? flowRateSearch = null, string? waterCutSearch = null)
+        {
+            var url = $"api/well/radzen?skip={skip}&top={top}&descending={descending.ToString().ToLower()}";
+
+            if (ngduId.HasValue) url += $"&ngduId={ngduId.Value}";
+            if (!string.IsNullOrWhiteSpace(wellSearch)) url += $"&wellSearch={Uri.EscapeDataString(wellSearch)}";
+            if (!string.IsNullOrWhiteSpace(ngduSearch)) url += $"&ngduSearch={Uri.EscapeDataString(ngduSearch)}";
+            if (!string.IsNullOrWhiteSpace(cdngSearch)) url += $"&cdngSearch={Uri.EscapeDataString(cdngSearch)}";
+            if (!string.IsNullOrWhiteSpace(wellPadSearch)) url += $"&wellPadSearch={Uri.EscapeDataString(wellPadSearch)}";
+
+            // Передаем новые фильтры на сервер
+            if (!string.IsNullOrWhiteSpace(typeSearch)) url += $"&wellTypeSearch={Uri.EscapeDataString(typeSearch)}";
+            if (!string.IsNullOrWhiteSpace(statusSearch)) url += $"&statusSearch={Uri.EscapeDataString(statusSearch)}";
+            if (!string.IsNullOrWhiteSpace(flowRateSearch)) url += $"&flowRateSearch={Uri.EscapeDataString(flowRateSearch)}";
+            if (!string.IsNullOrWhiteSpace(waterCutSearch)) url += $"&waterCutSearch={Uri.EscapeDataString(waterCutSearch)}";
+
+            if (!string.IsNullOrWhiteSpace(sortBy)) url += $"&sortBy={Uri.EscapeDataString(sortBy)}";
+
+            return await _http.GetFromJsonAsync<PagedResult<WellDto>>(url) ?? new PagedResult<WellDto>();
+        }
+
+
+
 
         public async Task<bool> PatchWellAsync(int id, UpdateWellDto dto)
         {
